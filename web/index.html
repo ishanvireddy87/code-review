@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReviewMemory</title>
+<style>
+:root{--bg:#f7f7f5;--card:#fff;--text:#1d1d1b;--muted:#6b6b66;--line:#e2e2dc;--accent:#5b4bdb;--good:#1d9a5b;--bad:#d64545;--base:#9a9a93}
+@media (prefers-color-scheme:dark){:root{--bg:#161618;--card:#202024;--text:#ececea;--muted:#a0a09a;--line:#34343a;--accent:#8f82ff;--good:#43c985;--bad:#ef6b6b;--base:#7d7d78}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:24px 16px 60px}
+h1{margin:0 0 4px;font-size:28px}h2{font-size:17px;margin:0 0 10px}
+.sub{color:var(--muted);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.tab,button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--text);padding:8px 14px;border-radius:8px;cursor:pointer}
+.tab.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:2fr 3fr;gap:16px}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0}
+.metric{border:1px solid var(--line);border-radius:10px;padding:10px}
+.metric b{display:block;font-size:22px}.metric span{color:var(--muted);font-size:12px}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--muted);margin-top:4px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+details{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:8px;background:var(--card)}
+summary{cursor:pointer;font-weight:600}
+.cm{padding:8px 0;border-top:1px solid var(--line)}
+.cm:first-of-type{border-top:0}
+.tag{font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.star{color:var(--accent);font-size:12px}
+.why{color:var(--muted);font-size:13px;font-style:italic}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;overflow-x:auto;font-size:12.5px}
+.add{color:var(--good)}
+ul{padding-left:20px;margin:6px 0}
+select,input[type=text]{font:inherit;padding:7px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text)}
+.hide{display:none}
+.chartbox{overflow-x:auto}
+.muted{color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🧠 ReviewMemory</h1>
+  <p class="sub">A code review agent that learns what your team actually cares about, from the comments they accept or reject.</p>
+
+  <div class="tabs">
+    <button class="tab on" data-tab="sim">📈 Learning curve demo</button>
+    <button class="tab" data-tab="manual">📝 Teach it yourself</button>
+    <button class="tab" data-tab="how">ℹ️ How it works</button>
+  </div>
+
+  <section id="sim">
+    <div class="row">
+      <button class="primary" id="next">▶ Review next PR</button>
+      <button id="all">⏩ Run all remaining</button>
+      <button id="reset">Reset team memory</button>
+      <span class="muted" id="status"></span>
+    </div>
+    <div class="card">
+      <h2>Comment acceptance rate per PR (%)</h2>
+      <div class="chartbox" id="chart"><p class="muted">Run a PR to see the curve.</p></div>
+      <div class="legend"><span><i class="dot" style="background:var(--accent)"></i>With memory</span><span><i class="dot" style="background:var(--base)"></i>Without memory</span></div>
+      <div class="metrics" id="metrics"></div>
+    </div>
+    <div class="grid">
+      <div>
+        <div class="card"><h2>🧠 What I've learned about this team</h2><div id="rules" class="muted">Nothing yet. Review a PR to start learning.</div></div>
+        <div class="card"><details><summary>Raw memory store</summary><pre id="raw">(empty)</pre></details></div>
+      </div>
+      <div><h2>Review log</h2><div id="log"><p class="muted">Click “Review next PR” to begin.</p></div></div>
+    </div>
+  </section>
+
+  <section id="manual" class="hide">
+    <div class="card">
+      <p class="muted">Pick a PR, let the agent review it, then accept or reject each comment. Review again to watch it adapt. Feedback is shared with the demo tab's memory.</p>
+      <div class="row">
+        <select id="mpr"></select>
+        <label><input type="checkbox" id="muse" checked> Use memory</label>
+        <button class="primary" id="mreview">Review</button>
+      </div>
+      <pre id="mdiff"></pre>
+      <div id="mcomments"></div>
+      <button id="msubmit" class="hide primary">Submit feedback to memory</button>
+    </div>
+  </section>
+
+  <section id="how" class="hide">
+    <div class="card">
+      <h2>The loop for every pull request</h2>
+      <ol>
+        <li><b>Recall</b>: before reviewing, the agent looks up what this team accepted or rejected.</li>
+        <li><b>Review</b>: it skips comment types the team rejected and keeps the ones they accepted.</li>
+        <li><b>Feedback</b>: a reviewer accepts or rejects every comment, with a reason.</li>
+        <li><b>Retain</b>: the feedback log is stored in memory.</li>
+        <li><b>Repeat</b>: the next review is sharper, visible as a rising curve and fewer comments.</li>
+      </ol>
+      <p class="muted">This HTML file is a self-contained simulation that stores memory in your browser tab only. The Python app (<code>reviewmemory.py</code>) uses the real Hindsight memory layer and a Groq LLM.</p>
+      <p>The simulated reviewer has a hidden taste profile the agent never sees:</p>
+      <ul id="profile"></ul>
+    </div>
+  </section>
+</div>
+
+<script>
+const DATA = {"CATEGORIES": {"missing_tests": "new or changed logic has no tests", "magic_numbers": "unexplained numeric or string literals", "error_handling": "missing or sloppy error handling (bare except, unchecked failures)", "debug_prints": "leftover print/debug statements", "formatting": "whitespace, quotes, trailing commas (the formatter's job)", "line_length": "lines longer than 88 characters", "import_order": "import ordering or grouping", "docstrings_private": "missing docstrings on private/internal helpers", "naming_scripts": "naming-style nitpicks in one-off scripts", "type_hints": "missing type hints"}, "PROFILE": {"missing_tests": {"accept": true, "reason": "Yes, we block merges without tests."}, "magic_numbers": {"accept": true, "reason": "Good catch, name your constants."}, "error_handling": {"accept": true, "reason": "Production failures come from here, keep flagging this."}, "debug_prints": {"accept": true, "reason": "Never ship debug prints."}, "formatting": {"accept": false, "reason": "We run black in CI, do not comment on formatting."}, "line_length": {"accept": false, "reason": "The formatter handles line length."}, "import_order": {"accept": false, "reason": "isort runs automatically, ignore import order."}, "docstrings_private": {"accept": false, "reason": "We only document public APIs, skip private helpers."}, "naming_scripts": {"accept": false, "reason": "It is a throwaway script, naming does not matter."}, "type_hints": {"accept": false, "reason": "We are not enforcing type hints yet."}}, "PRS": [{"title": "Add discount calculator", "filename": "pricing.py", "diff": "+++ b/pricing.py\n+import os, sys\n+from decimal import Decimal\n+import json\n+\n+def apply_discount(price, pct):\n+    if pct > 30:\n+        pct = 30\n+    return price-price*pct/100\n+\n+def _fmt(p):\n+    return \"$\"+str(round(p,2))\n+\n+print('debug', apply_discount(100, 20))", "issues": [{"category": "import_order", "line": 1, "comment": "Imports are not grouped or sorted (stdlib vs third-party)."}, {"category": "type_hints", "line": 5, "comment": "apply_discount has no type hints."}, {"category": "magic_numbers", "line": 6, "comment": "The 30 cap is a magic number; name it MAX_DISCOUNT_PCT."}, {"category": "formatting", "line": 8, "comment": "Missing spaces around operators."}, {"category": "formatting", "line": 11, "comment": "Mixed quote styles; use double quotes consistently."}, {"category": "debug_prints", "line": 13, "comment": "Leftover debug print in module scope."}, {"category": "missing_tests", "line": 5, "comment": "No tests for apply_discount edge cases (0%, over cap, negative price)."}]}, {"title": "Export orders to CSV", "filename": "export.py", "diff": "+++ b/export.py\n+import csv\n+\n+def export_orders(orders, path):\n+    f = open(path, \"w\")\n+    writer = csv.writer(f)\n+    writer.writerow([\"id\", \"customer\", \"total\", \"created_at\", \"status\", \"shipping_address\", \"notes\"])\n+    for o in orders:\n+        writer.writerow(_row_to_line(o))\n+    f.close()\n+\n+def _row_to_line(o):\n+    return [o[\"id\"], o[\"customer\"], o[\"total\"], o[\"created_at\"], o[\"status\"], o[\"addr\"], o.get(\"notes\",)]", "issues": [{"category": "error_handling", "line": 4, "comment": "open() can fail and the file is not closed on error; use a context manager."}, {"category": "line_length", "line": 6, "comment": "Header row line exceeds 88 characters."}, {"category": "docstrings_private", "line": 11, "comment": "_row_to_line has no docstring."}, {"category": "type_hints", "line": 3, "comment": "export_orders is missing a return type."}, {"category": "formatting", "line": 12, "comment": "Trailing comma and spacing are inconsistent."}, {"category": "import_order", "line": 1, "comment": "Imports should be grouped per PEP 8."}, {"category": "missing_tests", "line": 3, "comment": "No test for exporting an empty orders list."}]}, {"title": "Retry wrapper for payments API", "filename": "payments.py", "diff": "+++ b/payments.py\n+import time, requests\n+\n+def charge(card_token, amount):\n+    for attempt in range(3):\n+        try:\n+            r = requests.post(\"https://pay.example.com/charge\", json={\"t\": card_token, \"a\": amount}, timeout=5)\n+            return r.json()\n+        except:\n+            time.sleep(2)\n+    print(\"charge failed\", card_token)\n+\n+def _build_payload(t, a):\n+    return {\"t\": t, \"a\": a}", "issues": [{"category": "magic_numbers", "line": 5, "comment": "Retry count 3, sleep 2 and timeout 5 should be named constants."}, {"category": "error_handling", "line": 9, "comment": "Bare except swallows every error; catch requests.RequestException and re-raise at the end."}, {"category": "debug_prints", "line": 11, "comment": "Use logging instead of print, and never log the card token."}, {"category": "line_length", "line": 7, "comment": "This line is over 88 characters."}, {"category": "docstrings_private", "line": 13, "comment": "_build_payload is undocumented."}, {"category": "type_hints", "line": 4, "comment": "charge() has no type hints."}, {"category": "missing_tests", "line": 4, "comment": "No tests for retry behaviour or final failure."}]}, {"title": "One-off user migration script", "filename": "scripts/migrate_users.py", "diff": "+++ b/scripts/migrate_users.py\n+import json\n+\n+def DoMigrate(db):\n+    BATCH = 500\n+    rows = db.query(\"select * from users\")\n+    for i in range(0, len(rows), BATCH):\n+        chunk = rows[i:i+BATCH]\n+        db.bulk_insert(\"users_v2\", chunk)\n+        print(\"migrated\", i)\n+    db.execute(\"drop table users\")", "issues": [{"category": "naming_scripts", "line": 3, "comment": "DoMigrate should be snake_case (do_migrate)."}, {"category": "magic_numbers", "line": 4, "comment": "Batch size 500 should come from config or a named constant."}, {"category": "error_handling", "line": 5, "comment": "No error handling; a failed batch leaves data half-migrated and the table gets dropped."}, {"category": "debug_prints", "line": 9, "comment": "Progress print should use logging."}, {"category": "type_hints", "line": 3, "comment": "Missing type hints."}, {"category": "formatting", "line": 7, "comment": "Slice spacing: use rows[i : i + BATCH]."}, {"category": "missing_tests", "line": 3, "comment": "No dry-run mode or test for the migration."}]}, {"title": "Cache layer for product lookups", "filename": "cache.py", "diff": "+++ b/cache.py\n+import time\n+from typing import Any\n+import redis\n+\n+_store = {}\n+\n+def get_product(pid, loader):\n+    hit = _store.get(pid)\n+    if hit and time.time() - hit[1] < 300:\n+        return hit[0]\n+    val = loader(pid)\n+    _store[pid] = (val, time.time())\n+    return val\n+\n+def _evict():\n+    _store.clear()", "issues": [{"category": "magic_numbers", "line": 10, "comment": "TTL 300 should be a named constant."}, {"category": "error_handling", "line": 12, "comment": "If loader raises, nothing is cached and the error is not handled or logged."}, {"category": "missing_tests", "line": 8, "comment": "No tests for TTL expiry or cache hit/miss."}, {"category": "docstrings_private", "line": 15, "comment": "_evict has no docstring."}, {"category": "import_order", "line": 1, "comment": "stdlib and third-party imports are interleaved."}, {"category": "type_hints", "line": 8, "comment": "get_product lacks type hints."}, {"category": "line_length", "line": 10, "comment": "Condition line is too long."}]}, {"title": "Inventory sync job", "filename": "jobs/sync_inventory.py", "diff": "+++ b/jobs/sync_inventory.py\n+import requests\n+\n+def syncAll(warehouses):\n+    for w in warehouses:\n+        r = requests.get(f\"https://wms.example.com/api/v2/warehouses/{w}/inventory?include=bins,lots,reservations\")\n+        data = r.json()\n+        print(data)\n+        for item in data[\"items\"]:\n+            update_stock(item[\"sku\"], item[\"qty\"])\n+\n+def update_stock(sku, qty):\n+    db.execute(\"update stock set qty=%s where sku=%s\" % (qty, sku))", "issues": [{"category": "error_handling", "line": 5, "comment": "No status check or timeout on the request; a 500 will crash the whole sync."}, {"category": "debug_prints", "line": 8, "comment": "Remove print(data)."}, {"category": "naming_scripts", "line": 3, "comment": "syncAll should be sync_all."}, {"category": "line_length", "line": 6, "comment": "URL line is too long."}, {"category": "formatting", "line": 9, "comment": "Add spaces around operators and blank lines between functions."}, {"category": "missing_tests", "line": 12, "comment": "update_stock builds SQL by string formatting; add tests (and use parameters)."}, {"category": "type_hints", "line": 12, "comment": "Missing type hints."}]}, {"title": "User search endpoint", "filename": "api/search.py", "diff": "+++ b/api/search.py\n+from flask import request, jsonify\n+import json\n+\n+@app.route(\"/search\")\n+def search():\n+    q = request.args.get(\"q\")\n+    page = int(request.args.get(\"page\", 1))\n+    results = db.find_users(q)[(page-1)*25: page*25]\n+    return jsonify(results)\n+\n+def _clean(q):\n+    return q.strip().lower()", "issues": [{"category": "magic_numbers", "line": 9, "comment": "Page size 25 is a magic number."}, {"category": "error_handling", "line": 8, "comment": "int(page) raises on bad input and returns a 500; validate and return 400."}, {"category": "missing_tests", "line": 6, "comment": "No tests for pagination or empty query."}, {"category": "docstrings_private", "line": 12, "comment": "_clean needs a docstring."}, {"category": "import_order", "line": 2, "comment": "Import order is off."}, {"category": "type_hints", "line": 6, "comment": "search() has no return type."}, {"category": "formatting", "line": 9, "comment": "Spacing inside the slice is inconsistent."}]}, {"title": "Monthly report generator", "filename": "reports.py", "diff": "+++ b/reports.py\n+import pandas as pd\n+\n+def build_report(df, month):\n+    df = df[df[\"month\"] == month]\n+    total = df[\"amount\"].sum() * 1.18\n+    print(\"total\", total)\n+    return {\"month\": month, \"total\": total, \"rows\": len(df), \"avg\": df[\"amount\"].mean()}\n+\n+def _tidy(df):\n+    return df.dropna()", "issues": [{"category": "magic_numbers", "line": 5, "comment": "1.18 looks like a tax rate; name it TAX_MULTIPLIER."}, {"category": "debug_prints", "line": 6, "comment": "Remove print from library code."}, {"category": "error_handling", "line": 4, "comment": "No handling for a missing 'month' or 'amount' column."}, {"category": "missing_tests", "line": 4, "comment": "No tests for build_report, including an empty month."}, {"category": "type_hints", "line": 4, "comment": "Missing type hints."}, {"category": "docstrings_private", "line": 10, "comment": "_tidy has no docstring."}, {"category": "line_length", "line": 7, "comment": "Return line exceeds 88 characters."}]}]};
+const CATS = DATA.CATEGORIES, PROFILE = DATA.PROFILE, PRS = DATA.PRS;
+let memory = [], history = [], details = [], next = 0, manual = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function statsFrom(mem){
+  const s = {};
+  for (const m of mem) for (const e of m.entries) {
+    const x = s[e.category] || (s[e.category] = [0,0]);
+    x[e.accepted ? 0 : 1]++;
+  }
+  return s;
+}
+function review(pr, useMem){
+  const stats = useMem ? statsFrom(memory) : {};
+  const out = [];
+  for (const it of pr.issues) {
+    const [a, r] = stats[it.category] || [0,0];
+    if (useMem && r > a) continue;
+    out.push({...it, learned: useMem && a > r});
+  }
+  return out;
+}
+function react(list){
+  return list.map(c => {
+    const p = PROFILE[c.category] || {accept:false, reason:'Not a priority for this team.'};
+    return {...c, accepted: p.accept, reason: p.reason};
+  });
+}
+const rate = r => r.length ? Math.round(1000 * r.filter(c => c.accepted).length / r.length) / 10 : null;
+function retain(title, results){ memory.push({title, entries: results.map(c => ({category:c.category, comment:c.comment, accepted:c.accepted, reason:c.reason}))}); }
+
+function runPR(i){
+  const pr = PRS[i];
+  const res = react(review(pr, true));
+  const base = react(review(pr, false));
+  if (res.length) retain(pr.title, res);
+  history.push({pr:i+1, title:pr.title, on:rate(res), off:rate(base), shown:res.length, baseShown:base.length});
+  details.push({pr, res});
+  next = i + 1;
+}
+
+function rulesHTML(){
+  const s = statsFrom(memory), wants = [], ign = [], mix = [];
+  Object.keys(s).sort().forEach(k => {
+    const [a, r] = s[k], line = `${esc(CATS[k] || k)} <span class="muted">(${a} accepted / ${r} rejected)</span>`;
+    (a > r ? wants : r > a ? ign : mix).push(line);
+  });
+  if (!wants.length && !ign.length && !mix.length) return '<span class="muted">Nothing yet. Review a PR to start learning.</span>';
+  const block = (t, a) => a.length ? `<b>${t}</b><ul>${a.map(x => `<li>${x}</li>`).join('')}</ul>` : '';
+  return block('✅ This team wants comments about:', wants) + block('🚫 This team rejects comments about:', ign) + block('❔ Still unclear:', mix);
+}
+
+function chartSVG(){
+  const W = 640, H = 260, L = 40, R = 14, T = 14, B = 30, n = PRS.length;
+  const x = i => L + (W - L - R) * (n === 1 ? 0 : i / (n - 1));
+  const y = v => T + (H - T - B) * (1 - v / 100);
+  let g = '';
+  [0,25,50,75,100].forEach(v => { g += `<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--muted)">${v}</text>`; });
+  for (let i = 0; i < n; i++) g += `<text x="${x(i)}" y="${H-8}" text-anchor="middle" font-size="11" fill="var(--muted)">PR ${i+1}</text>`;
+  const line = (key, color) => {
+    const pts = history.filter(h => h[key] !== null).map(h => [x(h.pr-1), y(h[key])]);
+    if (!pts.length) return '';
+    return `<polyline fill="none" stroke="${color}" stroke-width="2.5" points="${pts.map(p => p.join(',')).join(' ')}"/>` +
+      pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="${color}"/>`).join('');
+  };
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="min-width:420px;max-width:${W}px" role="img" aria-label="Acceptance rate per PR">${g}${line('off','var(--base)')}${line('on','var(--accent)')}</svg>`;
+}
+
+function renderSim(){
+  $('next').disabled = $('all').disabled = next >= PRS.length;
+  $('next').textContent = `▶ Review next PR (${Math.min(next+1, PRS.length)}/${PRS.length})`;
+  $('status').textContent = next >= PRS.length ? 'All PRs reviewed. Reset to run again.' : '';
+  if (history.length){
+    $('chart').innerHTML = chartSVG();
+    const f = history[0].on, l = history[history.length-1], d = (l.on !== null && f !== null) ? (l.on - f).toFixed(1) : null;
+    $('metrics').innerHTML =
+      `<div class="metric"><b>${f ?? 'n/a'}%</b><span>PR 1 acceptance</span></div>` +
+      `<div class="metric"><b>${l.on ?? 'n/a'}%</b><span>PR ${l.pr} acceptance${d !== null ? ` (${d >= 0 ? '+' : ''}${d} pts)` : ''}</span></div>` +
+      `<div class="metric"><b>${l.shown}</b><span>comments on latest PR (${l.baseShown} without memory)</span></div>`;
+  } else { $('chart').innerHTML = '<p class="muted">Run a PR to see the curve.</p>'; $('metrics').innerHTML = ''; }
+  $('rules').innerHTML = rulesHTML();
+  $('raw').textContent = memory.length ? memory.map(m => `PR: ${m.title}\n` + m.entries.map(e => `  - [${e.accepted ? 'ACCEPTED' : 'REJECTED'}] ${e.category}: ${e.comment} (${e.reason})`).join('\n')).join('\n\n') : '(empty)';
+  $('log').innerHTML = details.length ? details.map((d, i) => `<details ${i === details.length-1 ? 'open' : ''}><summary>PR ${i+1}: ${esc(d.pr.title)} <span class="muted">(${esc(d.pr.filename)})</span></summary>` +
+    (d.res.length ? d.res.map(c => `<div class="cm">${c.accepted ? '👍' : '👎'} <span class="tag">${c.category}</span> line ${c.line} ${c.learned ? '<span class="star">⭐ learned preference</span>' : ''}<br>${esc(c.comment)}<br><span class="why">Reviewer: ${esc(c.reason)}</span></div>`).join('') : '<p class="add">Agent stayed quiet: nothing this team would care about.</p>') +
+    `<details><summary>Show diff</summary><pre>${esc(d.pr.diff)}</pre></details></details>`).reverse().join('') : '<p class="muted">Click “Review next PR” to begin.</p>';
+}
+
+$('next').onclick = () => { if (next < PRS.length) { runPR(next); renderSim(); } };
+$('all').onclick = () => { while (next < PRS.length) runPR(next); renderSim(); };
+$('reset').onclick = () => { memory = []; history = []; details = []; next = 0; manual = null; renderSim(); renderManual(); };
+
+/* manual tab */
+PRS.forEach((p, i) => { const o = document.createElement('option'); o.value = i; o.textContent = p.title; $('mpr').appendChild(o); });
+function renderManual(){
+  const pr = PRS[$('mpr').value]; $('mdiff').textContent = pr.diff;
+  if (!manual){ $('mcomments').innerHTML = ''; $('msubmit').classList.add('hide'); return; }
+  $('mcomments').innerHTML = manual.comments.length ? manual.comments.map((c, i) =>
+    `<div class="cm"><span class="tag">${c.category}</span> line ${c.line} ${c.learned ? '<span class="star">⭐ learned preference</span>' : ''}<br>${esc(c.comment)}<br>
+    <label><input type="radio" name="v${i}" value="a"> 👍 Accept</label> <label><input type="radio" name="v${i}" value="r"> 👎 Reject</label> <label><input type="radio" name="v${i}" value="s" checked> Skip</label>
+    <input type="text" id="why${i}" placeholder="Why? (optional)" style="width:60%"></div>`).join('') : '<p class="add">Agent stayed quiet on this PR.</p>';
+  $('msubmit').classList.toggle('hide', !manual.comments.length);
+}
+$('mpr').onchange = () => { manual = null; renderManual(); };
+$('mreview').onclick = () => { manual = {pr: PRS[$('mpr').value], comments: review(PRS[$('mpr').value], $('muse').checked)}; renderManual(); };
+$('msubmit').onclick = () => {
+  const res = [];
+  manual.comments.forEach((c, i) => {
+    const v = document.querySelector(`input[name="v${i}"]:checked`).value;
+    if (v !== 's') res.push({...c, accepted: v === 'a', reason: $('why'+i).value || (v === 'a' ? 'Accepted' : 'Rejected')});
+  });
+  if (res.length){ retain(manual.pr.title, res); }
+  manual = null; renderManual(); renderSim();
+  $('mcomments').innerHTML = res.length ? '<p class="add">Feedback saved. Press Review again to see the agent adapt.</p>' : '<p class="muted">Nothing submitted; every comment was skipped.</p>';
+};
+
+/* tabs + profile */
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b));
+  ['sim','manual','how'].forEach(id => $(id).classList.toggle('hide', id !== b.dataset.tab));
+});
+$('profile').innerHTML = Object.keys(PROFILE).map(k => `<li><b>${k}</b>: ${PROFILE[k].accept ? '✅ wants' : '🚫 rejects'} <span class="muted">(${esc(PROFILE[k].reason)})</span></li>`).join('');
+renderSim(); renderManual();
+</script>
+</body>
+</html>
