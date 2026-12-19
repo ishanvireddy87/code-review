@@ -4,9 +4,9 @@
 > Every accepted or rejected comment is remembered with Hindsight memory, so
 > the next review is sharper and noisier comments disappear.
 
-**🔗 [Live demo]([YOUR-LIVE-LINK])** ·
-**👥 [Team](#team)** ·
-**🐙 [GitHub](https://github.com/ishanvireddy87/[REPO-NAME])**
+**🔗 [Live demo](https://code-reviewhackathon-1.onrender.com/)** ·
+**👥 [Team](#teamasia)** ·
+**🐙 [GitHub](https://github.com/ishanvireddy87/code-reviewhackathon.git)**
 
 Built for **Hack with Hyderabad 4.0**, problem statement *AI Agents That Learn Using Hindsight*.
 
